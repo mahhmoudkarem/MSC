@@ -9,13 +9,14 @@ import {
   NumberCounter,
   Quotation,
 } from '../models/document.models';
+import { Project, Worker, WorkerPayment } from '../models/project.models';
 
 export const DB_NAME = 'msc-documents';
 /**
  * Schema version. Bump it and add a new `if (oldVersion < N)` block in
  * `upgrade` whenever stores or indexes change — never edit earlier blocks.
  */
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export interface MscDbSchema extends DBSchema {
   companySettings: { key: string; value: CompanySettings };
@@ -29,6 +30,14 @@ export interface MscDbSchema extends DBSchema {
   };
   counters: { key: string; value: NumberCounter };
   meta: { key: string; value: MetaEntry };
+  // v2 — projects & worker payments
+  projects: { key: string; value: Project };
+  workers: { key: string; value: Worker; indexes: { projectId: string } };
+  payments: {
+    key: string;
+    value: WorkerPayment;
+    indexes: { projectId: string; workerId: string; projectDate: [string, string] };
+  };
 }
 
 export type MscStoreName =
@@ -38,7 +47,10 @@ export type MscStoreName =
   | 'measurementStatements'
   | 'documents'
   | 'counters'
-  | 'meta';
+  | 'meta'
+  | 'projects'
+  | 'workers'
+  | 'payments';
 
 export const ALL_STORES: MscStoreName[] = [
   'companySettings',
@@ -48,6 +60,9 @@ export const ALL_STORES: MscStoreName[] = [
   'documents',
   'counters',
   'meta',
+  'projects',
+  'workers',
+  'payments',
 ];
 
 export class StorageError extends Error {
@@ -98,6 +113,15 @@ export class IndexedDbService {
             docs.createIndex('number', 'number');
             database.createObjectStore('counters', { keyPath: 'key' });
             database.createObjectStore('meta', { keyPath: 'key' });
+          }
+          if (oldVersion < 2) {
+            database.createObjectStore('projects', { keyPath: 'id' });
+            const workers = database.createObjectStore('workers', { keyPath: 'id' });
+            workers.createIndex('projectId', 'projectId');
+            const payments = database.createObjectStore('payments', { keyPath: 'id' });
+            payments.createIndex('projectId', 'projectId');
+            payments.createIndex('workerId', 'workerId');
+            payments.createIndex('projectDate', ['projectId', 'date']);
           }
         },
         blocked: () => {

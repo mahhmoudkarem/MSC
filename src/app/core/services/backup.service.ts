@@ -8,14 +8,17 @@ import {
   NumberCounter,
   Quotation,
 } from '../models/document.models';
+import { Project, Worker, WorkerPayment } from '../models/project.models';
 import { DOCUMENT_TYPES, DOCUMENT_TYPE_LIST, isDocumentType } from '../models/document-types';
 import { ALL_STORES, IndexedDbService } from './indexed-db.service';
 import { CompanySettingsService } from './company-settings.service';
 import { DocumentService } from './document.service';
+import { ProjectsService } from './projects.service';
 import { todayIso } from '../../shared/utilities/date.utils';
 
 export const BACKUP_APP_ID = 'msc-documents';
-export const BACKUP_SCHEMA_VERSION = 1;
+/** v2 adds projects, workers and payments. v1 files are still accepted. */
+export const BACKUP_SCHEMA_VERSION = 2;
 export const LAST_BACKUP_META_KEY = 'lastBackupAt';
 
 export interface BackupFile {
@@ -28,12 +31,17 @@ export interface BackupFile {
     invoices: Invoice[];
     measurementStatements: MeasurementStatement[];
     counters: NumberCounter[];
+    projects: Project[];
+    workers: Worker[];
+    payments: WorkerPayment[];
   };
 }
 
 export interface ImportResult {
   imported: number;
   skipped: string[];
+  projects: number;
+  payments: number;
   settingsRestored: boolean;
 }
 
@@ -53,23 +61,30 @@ export class BackupService {
   private readonly idb = inject(IndexedDbService);
   private readonly settings = inject(CompanySettingsService);
   private readonly documents = inject(DocumentService);
+  private readonly projects = inject(ProjectsService);
 
   async createBackup(): Promise<BackupFile> {
     const db = await this.idb.db();
-    const tx = db.transaction(['companySettings', 'quotations', 'invoices', 'measurementStatements', 'counters'], 'readonly');
-    const [companySettings, quotations, invoices, measurementStatements, counters] = await Promise.all([
+    const tx = db.transaction(
+      ['companySettings', 'quotations', 'invoices', 'measurementStatements', 'counters', 'projects', 'workers', 'payments'],
+      'readonly',
+    );
+    const [companySettings, quotations, invoices, measurementStatements, counters, projects, workers, payments] = await Promise.all([
       tx.objectStore('companySettings').get('company'),
       tx.objectStore('quotations').getAll(),
       tx.objectStore('invoices').getAll(),
       tx.objectStore('measurementStatements').getAll(),
       tx.objectStore('counters').getAll(),
+      tx.objectStore('projects').getAll(),
+      tx.objectStore('workers').getAll(),
+      tx.objectStore('payments').getAll(),
     ]);
     await tx.done;
     return {
       app: BACKUP_APP_ID,
       schemaVersion: BACKUP_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
-      data: { companySettings: companySettings ?? null, quotations, invoices, measurementStatements, counters },
+      data: { companySettings: companySettings ?? null, quotations, invoices, measurementStatements, counters, projects, workers, payments },
     };
   }
 
@@ -127,6 +142,23 @@ export class BackupService {
       (c): c is NumberCounter =>
         isObj(c) && isStr(c['key']) && isDocumentType(c['type']) && isNum(c['year']) && isNum(c['last']),
     );
+    const list = (key: string): unknown[] => {
+      const v = data[key] ?? [];
+      if (!Array.isArray(v)) throw new BackupValidationError('بيانات المشاريع في الملف غير صالحة.');
+      return v;
+    };
+    const projects = list('projects').filter(
+      (p) => isObj(p) && isStr(p['id']) && isStr(p['name']),
+    ).map((p) => ({ location: '', notes: '', createdAt: '', updatedAt: '', ...(p as object) }) as Project);
+    const projectIds = new Set(projects.map((p) => p.id));
+    const workers = list('workers').filter(
+      (w) => isObj(w) && isStr(w['id']) && isStr(w['name']) && isStr(w['projectId']) && projectIds.has(w['projectId']),
+    ).map((w) => ({ phone: '', dailyRate: 0, createdAt: '', ...(w as object) }) as Worker);
+    const workerIds = new Set(workers.map((w) => w.id));
+    const payments = list('payments').filter(
+      (p) =>
+        isObj(p) && isStr(p['id']) && isStr(p['workerId']) && workerIds.has(p['workerId']) && isStr(p['projectId']) && isStr(p['date']) && isNum(p['amount']),
+    ).map((p) => ({ note: '', createdAt: '', ...(p as object) }) as WorkerPayment);
     return {
       app: BACKUP_APP_ID,
       schemaVersion: version,
@@ -137,6 +169,9 @@ export class BackupService {
         invoices: docs.invoices as Invoice[],
         measurementStatements: docs.measurementStatements as MeasurementStatement[],
         counters,
+        projects,
+        workers,
+        payments,
       },
     };
   }
@@ -168,7 +203,7 @@ export class BackupService {
     const db = await this.idb.db();
     const tx = db.transaction(ALL_STORES, 'readwrite');
     tx.done.catch(() => undefined);
-    const result: ImportResult = { imported: 0, skipped: [], settingsRestored: false };
+    const result: ImportResult = { imported: 0, skipped: [], settingsRestored: false, projects: 0, payments: 0 };
     try {
       if (mode === 'replace') {
         for (const name of ALL_STORES) {
@@ -197,6 +232,19 @@ export class BackupService {
           result.imported++;
         }
       }
+      for (const [store, rows] of [
+        ['projects', backup.data.projects],
+        ['workers', backup.data.workers],
+        ['payments', backup.data.payments],
+      ] as const) {
+        const os = tx.objectStore(store);
+        for (const row of rows) {
+          if (mode === 'merge' && (await os.getKey(row.id)) !== undefined) continue;
+          await os.put(row as never);
+          if (store === 'projects') result.projects++;
+          if (store === 'payments') result.payments++;
+        }
+      }
       const counters = tx.objectStore('counters');
       for (const c of backup.data.counters) {
         const current = await counters.get(c.key);
@@ -213,6 +261,7 @@ export class BackupService {
     }
     await this.settings.load();
     this.documents.revision.update((v) => v + 1);
+    this.projects.revision.update((v) => v + 1);
     return result;
   }
 }

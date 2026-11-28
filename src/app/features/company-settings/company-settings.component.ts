@@ -143,7 +143,7 @@ import { readFileAsText, saveBlob } from '../../shared/utilities/file.utils';
         <section class="card scroll-mt-6" id="backup">
           <h2 class="card-title">النسخ الاحتياطي والاستعادة</h2>
           <p class="text-sm leading-6 text-slate-600">
-            كل البيانات محفوظة على هذا الجهاز. النسخة الاحتياطية ملف واحد (JSON) فيه إعدادات الشركة وكل المستندات وأرقامها.
+            كل البيانات محفوظة على هذا الجهاز. النسخة الاحتياطية ملف واحد (JSON) فيه إعدادات الشركة وكل المستندات وأرقامها، والمشاريع والعمال والمبالغ.
             احفظه على Google Drive أو فلاشة، واستخدمه لنقل البيانات لجهاز آخر.
           </p>
           <div class="mt-4 flex flex-wrap gap-2">
@@ -160,7 +160,8 @@ import { readFileAsText, saveBlob } from '../../shared/utilities/file.utils';
             <div class="mt-5 rounded-xl border border-royal/30 bg-royal/5 p-4">
               <p class="font-bold text-navy">محتوى الملف</p>
               <p class="mt-1 text-sm text-slate-700">
-                {{ p.data.quotations.length }} عرض سعر · {{ p.data.invoices.length }} فاتورة · {{ p.data.measurementStatements.length }} مستخلص
+                {{ p.data.quotations.length }} عرض سعر · {{ p.data.invoices.length }} فاتورة · {{ p.data.measurementStatements.length }} مستخلص ·
+                {{ p.data.projects.length }} مشروع · {{ p.data.payments.length }} مبلغ للعمال
                 @if (p.exportedAt) { — تاريخ النسخة: {{ p.exportedAt | arDate }} }
               </p>
               <fieldset class="mt-3 grid gap-2 text-sm">
@@ -336,7 +337,8 @@ export class CompanySettingsComponent implements OnInit {
       this.pending.set(null);
       await this.ngOnInit();
       const skipped = result.skipped.length ? ` · تم تخطي ${result.skipped.length} مستند موجود مسبقاً` : '';
-      this.ui.success(`تم استيراد ${result.imported} مستند${skipped}`);
+      const projects = result.projects ? ` و${result.projects} مشروع (${result.payments} مبلغ)` : '';
+      this.ui.success(`تم استيراد ${result.imported} مستند${projects}${skipped}`);
     } catch (err) {
       this.ui.error(errorMessage(err, 'تعذر الاستيراد.'));
     } finally {

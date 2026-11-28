@@ -1,7 +1,7 @@
 import { Injectable, Injector, inject, signal } from '@angular/core';
 import { AppDocument, DocumentType } from '../models/document.models';
 import { DocumentService } from './document.service';
-import type { PdfGeneratorService } from './pdf-generator.service';
+import type { PdfGeneratorService, WorkerReportInput } from './pdf-generator.service';
 import { UiService, errorMessage } from './ui.service';
 import { safeFileName, saveBlob } from '../../shared/utilities/file.utils';
 
@@ -50,6 +50,29 @@ export class DocumentActionsService {
       return;
     }
     await this.downloadDocument(doc);
+  }
+
+  /** Weekly worker payments report for one project. */
+  async workerReport(input: WorkerReportInput, mode: 'preview' | 'download'): Promise<void> {
+    this.busy.set(true);
+    let blob: Blob | null = null;
+    try {
+      blob = await (await this.generator()).generateWorkerReport(input);
+    } catch (err) {
+      console.error(err);
+      this.ui.error(errorMessage(err, 'تعذر إنشاء التقرير.'));
+    } finally {
+      this.busy.set(false);
+    }
+    if (!blob) return;
+    const fileName = `${safeFileName(`MSC Weekly Report - ${input.project.name} - ${input.dates[0]}`)}.pdf`;
+    if (mode === 'download') {
+      saveBlob(blob, fileName);
+      this.ui.success('تم تحميل تقرير الأسبوع');
+      return;
+    }
+    this.closePreview();
+    this.preview.set({ url: URL.createObjectURL(blob), blob, fileName, title: `تقرير ${input.project.name}` });
   }
 
   downloadPreview(): void {

@@ -21,6 +21,10 @@ export const routes: Routes = [
       import('./features/measurement-statements/measurement-statements.routes').then((m) => m.MEASUREMENT_ROUTES),
   },
   {
+    path: 'projects',
+    loadChildren: () => import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES),
+  },
+  {
     path: 'history',
     title: 'سجل المستندات | MSC',
     loadComponent: () =>

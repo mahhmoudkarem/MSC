@@ -4,6 +4,8 @@ import { DocumentIndexEntry, DocumentType } from '../../core/models/document.mod
 import { DOCUMENT_TYPES, DOCUMENT_TYPE_LIST } from '../../core/models/document-types';
 import { CompanySettingsService } from '../../core/services/company-settings.service';
 import { DocumentService } from '../../core/services/document.service';
+import { ProjectsService } from '../../core/services/projects.service';
+import { addDays, startOfWeek, todayIso } from '../../shared/utilities/date.utils';
 import { DocumentActionsService } from '../../core/services/document-actions.service';
 import { IndexedDbService } from '../../core/services/indexed-db.service';
 import { LAST_BACKUP_META_KEY } from '../../core/services/backup.service';
@@ -69,6 +71,23 @@ const ACTION_HINTS: Record<DocumentType, string> = {
       }
     </div>
 
+    <a
+      routerLink="/projects"
+      class="mt-4 flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-royal hover:shadow-md"
+    >
+      <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-mist text-navy">
+        <app-icon name="workers" [size]="26" />
+      </span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-lg font-bold text-navy">المشاريع والعمال</span>
+        <span class="block text-sm text-slate-500">سجّل فلوس كل عامل يوم بيوم، واطبع تقرير الأسبوع وقت القبض</span>
+      </span>
+      <span class="text-end">
+        <span class="block text-xs text-slate-500">مدفوع للعمال هذا الأسبوع · {{ projectCount() }} مشروع</span>
+        <span class="block text-xl font-bold text-navy tabular-nums" dir="ltr">{{ workersWeekTotal() | egp }}</span>
+      </span>
+    </a>
+
     <div class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <section class="card min-w-0">
         <div class="mb-3 flex items-center justify-between">
@@ -126,6 +145,7 @@ const ACTION_HINTS: Record<DocumentType, string> = {
 })
 export class DashboardComponent {
   private readonly documents = inject(DocumentService);
+  private readonly projectsService = inject(ProjectsService);
   private readonly actions = inject(DocumentActionsService);
   private readonly idb = inject(IndexedDbService);
   private readonly ui = inject(UiService);
@@ -139,6 +159,8 @@ export class DashboardComponent {
   protected readonly docs = signal<DocumentIndexEntry[]>([]);
   protected readonly loading = signal(true);
   protected readonly lastBackup = signal<string | null>(null);
+  protected readonly projectCount = signal(0);
+  protected readonly workersWeekTotal = signal(0);
 
   protected readonly recent = computed(() => this.docs().slice(0, 6));
   protected readonly counts = computed(() => {
@@ -165,6 +187,10 @@ export class DashboardComponent {
       this.documents.revision();
       void this.load();
     });
+    effect(() => {
+      this.projectsService.revision();
+      void this.loadProjects();
+    });
   }
 
   private async load(): Promise<void> {
@@ -176,6 +202,17 @@ export class DashboardComponent {
       this.ui.error(errorMessage(err, 'تعذر تحميل المستندات.'));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  private async loadProjects(): Promise<void> {
+    try {
+      const start = startOfWeek(todayIso());
+      const overview = await this.projectsService.overview(start, addDays(start, 6));
+      this.projectCount.set(overview.length);
+      this.workersWeekTotal.set(overview.reduce((s, o) => s + o.periodTotal, 0));
+    } catch {
+      /* shown elsewhere */
     }
   }
 

@@ -26,6 +26,7 @@ const PATHS: Record<string, string> = {
   shield: 'M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6zM9 12l2 2 4-4',
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   arrow: 'M15 6l-6 6 6 6',
+  workers: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.6 3 5.2',
 };
 
 @Component({

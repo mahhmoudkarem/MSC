@@ -119,6 +119,7 @@ export class App {
     { label: 'إنشاء عرض سعر', link: '/quotations/new', icon: 'quote', match: '/quotations' },
     { label: 'إنشاء فاتورة', link: '/invoices/new', icon: 'invoice', match: '/invoices' },
     { label: 'إنشاء مستخلص', link: '/measurements/new', icon: 'measure', match: '/measurements' },
+    { label: 'المشاريع والعمال', link: '/projects', icon: 'workers', match: '/projects' },
     { label: 'سجل المستندات', link: '/history', icon: 'history', match: '/history' },
     { label: 'إعدادات الشركة', link: '/settings', icon: 'settings', match: '/settings' },
   ];
